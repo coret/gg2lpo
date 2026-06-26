@@ -1,0 +1,23 @@
+# 4. LINKS (concordanties en externe bronnen) als lpo:link_attestation
+# ###########################################################################
+PREFIX gg:   <http://www.gemeentegeschiedenis.nl/gg-schema#>
+PREFIX lpo:  <http://linkedpasts.org/ontology#>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+CONSTRUCT {
+  ?mNew lpo:link_attestation [
+     a lpo:LinkAttestation ;
+     lpo:relation_type ?ltype ;
+     lpo:relation_to   ?id ] .
+}
+# lpo:relation_type / lpo:relation_to zijn owl:ObjectProperty: het linktype hoort
+# een IRI te zijn (foaf:/skos:/rdfs:-term), niet een string-literal.
+WHERE {
+  {  ?m gg:resourceWikipedia ?id . BIND(foaf:primaryTopicOf AS ?ltype) }
+  UNION { ?m gg:resourceDbpedia  ?id . BIND(skos:closeMatch AS ?ltype) }
+  UNION { ?m gg:resourceGeonames ?id . BIND(skos:closeMatch AS ?ltype) }
+  UNION { ?m gg:cbsCode          ?id . BIND(rdfs:seeAlso    AS ?ltype) }
+  UNION { ?m gg:amsterdamCode    ?id . BIND(rdfs:seeAlso    AS ?ltype) }
+  BIND( IRI(REPLACE(STR(?m), "^http://www\\.gemeentegeschiedenis\\.nl/", "https://gemeentegeschiedenis.nl/")) AS ?mNew )
+}

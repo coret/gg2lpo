@@ -1,0 +1,57 @@
+# 1. IDENTITEIT + NAAM + TYPE + BESTAANS-WHEN
+# ###########################################################################
+PREFIX gg:        <http://www.gemeentegeschiedenis.nl/gg-schema#>
+PREFIX geo:       <http://www.opengis.net/ont/geosparql#>
+PREFIX skos:      <http://www.w3.org/2004/02/skos/core#>
+PREFIX xsd:       <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdfs:      <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX lpo:       <http://linkedpasts.org/ontology#>
+PREFIX geojson:   <https://purl.org/geojson/vocab#>
+CONSTRUCT {
+  ?mNew a geojson:Feature ;
+     rdfs:label ?title ;
+     lpo:name_attestation ?nameNode ;
+     lpo:type_attestation ?typeNode ;
+     lpo:when ?tsNode .
+  ?nameNode a lpo:NameAttestation ;
+     lpo:toponym ?title .
+  # TODO NL-LP: 'types' hoort naar een Getty AAT/INSPIRE-concept te verwijzen zodra
+  # de Nederlandse type-ontologie gepubliceerd is; nu voorlopig de gg-schema-klasse.
+  # (LPO heeft geen formeel TypeAttestation->concept-predicaat; rdfs:seeAlso is hier
+  # de pragmatische keuze.)
+  ?typeNode a lpo:TypeAttestation ;
+     rdfs:seeAlso <https://gemeentegeschiedenis.nl/gg-schema#Municipality> ;
+     rdfs:label "Gemeente"@nl .
+  ?tsNode a lpo:Timespan ;
+     lpo:has_start ?startNode ;
+     lpo:has_end   ?endNode .
+  ?startNode lpo:in ?startYear .
+  ?endNode   lpo:in ?endYear .
+}
+WHERE {
+  ?m a gg:Municipality .
+  OPTIONAL { ?m skos:prefLabel ?title }
+  OPTIONAL {
+    SELECT ?m (MIN(xsd:integer(STR(?y))) AS ?minYear) WHERE {
+      ?m geo:hasGeometry/gg:year ?y
+    } GROUP BY ?m
+  }
+  OPTIONAL { ?m gg:startDate ?sd }               # expliciete oprichtingsdatum, indien aanwezig
+  OPTIONAL { ?m gg:endDate ?ed }
+  BIND( SUBSTR(STR(?sd),1,4) AS ?startDateYear )
+  # bestaans-begin: expliciete startDate gaat voor, anders het vroegste grensjaar
+  # (DataLegend-regel: ontbreekt de begindatum, dan het oudst bekende geometriejaar)
+  BIND( COALESCE(?startDateYear, STR(?minYear)) AS ?startYear )   # ongebonden als beide ontbreken
+  BIND( SUBSTR(STR(?ed),1,4) AS ?endYear )       # ongebonden als er geen endDate is
+  BIND( IRI(REPLACE(STR(?m), "^http://www\\.gemeentegeschiedenis\\.nl/", "https://gemeentegeschiedenis.nl/")) AS ?mNew )
+  BIND( BNODE(CONCAT(STR(?m), "|name")) AS ?nameNode )
+  BIND( BNODE(CONCAT(STR(?m), "|type")) AS ?typeNode )
+  BIND( BNODE(CONCAT(STR(?m), "|ts"))   AS ?tsNode )
+  # interval-knopen: het jaar zit in het BNODE-argument, dus bij een ontbrekend
+  # jaar faalt CONCAT en blijft de knoop ongebonden -> geen dangling has_start/has_end
+  BIND( BNODE(CONCAT(STR(?m), "|s|", ?startYear)) AS ?startNode )
+  BIND( BNODE(CONCAT(STR(?m), "|e|", ?endYear))   AS ?endNode )
+}
+
+
+# ###########################################################################

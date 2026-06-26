@@ -1,0 +1,73 @@
+# 3. RELATIES (provincie / departement / opvolging) als lpo:rel_attestation
+#    met temporele scoping (lpo:when) op de tijdgebonden relaties.
+# ###########################################################################
+PREFIX gg:   <http://www.gemeentegeschiedenis.nl/gg-schema#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX lpo:  <http://linkedpasts.org/ontology#>
+PREFIX gvp:  <http://vocab.getty.edu/ontology#>
+CONSTRUCT {
+  ?mNew lpo:rel_attestation ?relNode .
+  ?relNode a lpo:RelAttestation ;
+     lpo:relation_type ?rtype ;
+     lpo:relation_to   ?toNew ;
+     rdfs:label        ?label ;
+     lpo:when          ?tsNode .
+  ?tsNode a lpo:Timespan ;
+     lpo:has_start ?startNode ;
+     lpo:has_end   ?endNode .
+  ?startNode lpo:in ?startYear .
+  ?endNode   lpo:in ?endYear .
+}
+# lpo:relation_type / lpo:relation_to zijn owl:ObjectProperty: de waarde hoort een
+# IRI te zijn (GVP-relatietype resp. gazetteer-URL), niet een string-literal.
+#
+# Temporele scoping per relatietype (?kind bepaalt de when-grenzen):
+#   prov  inProvince     -> GEEN when (persistente bestuurlijke ouder)
+#   dep   inDepartement  -> Franse periode 1811-1813
+#   abs   absorbedBy     -> opheffingsjaar (gg:endDate), "opgegaan in"
+#   org   originatedFrom -> oprichtingsjaar (gg:startDate), "ontstaan uit"
+# ?startYear/?endYear blijven ongebonden bij prov (en bij ontbrekende start/endDate);
+# omdat die jaren in de BNODE-argumenten zitten, vallen dan zowel ?tsNode als de
+# interval-knopen weg en ontstaat er geen lege/dangling Timespan.
+WHERE {
+  {
+    ?m gg:inProvince ?to .
+    BIND(gvp:broaderPartitive AS ?rtype)
+    BIND(CONCAT("provincie ", REPLACE(STR(?to), "^.*/", "")) AS ?label)
+    BIND("prov" AS ?kind)
+  } UNION {
+    ?m gg:inDepartement ?to .
+    BIND(gvp:broaderPartitive AS ?rtype)
+    BIND(CONCAT("Frans departement ", REPLACE(STR(?to), "^.*/", "")) AS ?label)
+    BIND("dep" AS ?kind)
+    BIND("1811" AS ?startYear)
+    BIND("1813" AS ?endYear)
+  } UNION {
+    ?m gg:absorbedBy ?to .
+    OPTIONAL { ?m gg:endDate ?ed }
+    BIND(gvp:tgn3000_related_to AS ?rtype)
+    BIND(CONCAT("opgegaan in ", REPLACE(STR(?to), "^.*/", "")) AS ?label)
+    BIND("abs" AS ?kind)
+    BIND(SUBSTR(STR(?ed),1,4) AS ?startYear)   # opheffingsjaar; ongebonden zonder endDate
+    BIND(?startYear AS ?endYear)               # gebeurtenis op een jaar: start = eind
+  } UNION {
+    ?m gg:originatedFrom ?to .
+    OPTIONAL { ?m gg:startDate ?sd }
+    BIND(gvp:tgn3000_related_to AS ?rtype)
+    BIND(CONCAT("ontstaan uit ", REPLACE(STR(?to), "^.*/", "")) AS ?label)
+    BIND("org" AS ?kind)
+    BIND(SUBSTR(STR(?sd),1,4) AS ?startYear)   # oprichtingsjaar; ongebonden zonder startDate
+    BIND(?startYear AS ?endYear)               # gebeurtenis op een jaar: start = eind
+  }
+  BIND( IRI(REPLACE(STR(?m),  "^http://www\\.gemeentegeschiedenis\\.nl/", "https://gemeentegeschiedenis.nl/")) AS ?mNew )
+  BIND( IRI(REPLACE(STR(?to), "^http://www\\.gemeentegeschiedenis\\.nl/", "https://gemeentegeschiedenis.nl/")) AS ?toNew )
+  # ?relNode is altijd gebonden (geen jaar in het argument) -> de relatie wordt
+  # altijd geschreven; ?tsNode/intervallen alleen als er een jaar is.
+  BIND( BNODE(CONCAT(STR(?mNew), "|rel|",   ?kind, "|", STR(?toNew)))                AS ?relNode )
+  BIND( BNODE(CONCAT(STR(?mNew), "|relts|", ?kind, "|", STR(?toNew), "|", ?startYear)) AS ?tsNode )
+  BIND( BNODE(CONCAT(STR(?mNew), "|rels|",  ?kind, "|", STR(?toNew), "|", ?startYear)) AS ?startNode )
+  BIND( BNODE(CONCAT(STR(?mNew), "|rele|",  ?kind, "|", STR(?toNew), "|", ?endYear))   AS ?endNode )
+}
+
+
+# ###########################################################################

@@ -1,0 +1,45 @@
+# 2. GEOMETRIEEN als geojson-t:geometry -> lpo:Setting met temporele lpo:when
+#    (WKT blijft literal; eind = eerstvolgende grensjaar, anders opheffingsjaar)
+# ###########################################################################
+PREFIX gg:        <http://www.gemeentegeschiedenis.nl/gg-schema#>
+PREFIX geo:       <http://www.opengis.net/ont/geosparql#>
+PREFIX xsd:       <http://www.w3.org/2001/XMLSchema#>
+PREFIX lpo:       <http://linkedpasts.org/ontology#>
+PREFIX geojson-t: <https://github.com/kgeographer/geojson-t#>
+CONSTRUCT {
+  ?mNew geojson-t:geometry ?setNode .
+  ?setNode a lpo:Setting ;
+     geo:asWKT ?wkt ;
+     lpo:when  ?tsNode .
+  ?tsNode a lpo:Timespan ;
+     lpo:has_start ?startNode ;
+     lpo:has_end   ?endNode .
+  ?startNode lpo:in ?gStart .
+  ?endNode   lpo:in ?gEnd .
+}
+WHERE {
+  ?m a gg:Municipality ; geo:hasGeometry ?g .
+  ?g gg:year ?gy ; geo:asWKT ?wkt .
+  BIND( STR(?gy) AS ?gStart )
+  # eerstvolgende grensjaar, gecorreleerd op (gemeente, jaar) -- niet op de
+  # blank node van de geometrie (dat is engine-afhankelijk en breekt snel)
+  OPTIONAL {
+    SELECT ?m ?gy (MIN(xsd:integer(STR(?y2))) AS ?nextYear) WHERE {
+      ?m geo:hasGeometry/gg:year ?gy .
+      ?m geo:hasGeometry/gg:year ?y2 .
+      FILTER(xsd:integer(STR(?y2)) > xsd:integer(STR(?gy)))
+    } GROUP BY ?m ?gy
+  }
+  OPTIONAL {
+    SELECT ?m (SUBSTR(STR(?ed),1,4) AS ?endYear) WHERE { ?m gg:endDate ?ed }
+  }
+  BIND( COALESCE(STR(?nextYear), ?endYear) AS ?gEnd )
+  BIND( IRI(REPLACE(STR(?m), "^http://www\\.gemeentegeschiedenis\\.nl/", "https://gemeentegeschiedenis.nl/")) AS ?mNew )
+  BIND( BNODE(CONCAT(STR(?mNew), "|geom|", ?gStart)) AS ?setNode )
+  BIND( BNODE(CONCAT(STR(?mNew), "|gts|",  ?gStart)) AS ?tsNode )
+  BIND( BNODE(CONCAT(STR(?mNew), "|gs|", ?gStart))          AS ?startNode )
+  BIND( BNODE(CONCAT(STR(?mNew), "|ge|", ?gStart, "|", ?gEnd)) AS ?endNode )
+}
+
+
+# ###########################################################################
